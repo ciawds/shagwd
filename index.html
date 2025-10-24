@@ -1,0 +1,207 @@
+<html lang="zh-CN">
+<head>
+    <meta content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=0" name="viewport">
+    <meta content="yes" name="apple-mobile-web-app-capable">
+    <meta content="yes" name="apple-touch-fullscreen">
+    <meta content="black" name="apple-mobile-web-app-status-bar-style">
+    <meta content="320" name="MobileOptimized">
+    <title>修正版动画+iframe加载</title>
+    <style>
+        /* 合并重复的.container样式，保留居中定位和旋转动画 */
+        .container {
+            width: 100px;
+            height: 100px;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            animation: rotate-move 2s ease-in-out infinite;
+        }
+
+        /* 圆点基础样式：居中显示 */
+        .dot {
+            width: 15px;
+            height: 15px;
+            border-radius: 50%;
+            background-color: #000;
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            margin: auto;
+        }
+
+        /* 单个圆点颜色+独立动画 */
+        .dot-3 {
+            background-color: #f74d75;
+            animation: dot-3-move 2s ease infinite;
+        }
+
+        .dot-2 {
+            background-color: #10beae;
+            animation: dot-2-move 2s ease infinite;
+        }
+
+        .dot-1 {
+            background-color: #ffe386;
+            animation: dot-1-move 2s ease infinite;
+        }
+
+        /* 圆点动画关键帧 */
+        @keyframes dot-3-move {
+            20% { transform: scale(1) }
+            45% { transform: translateY(-18px) scale(.45) }
+            60% { transform: translateY(-25px) scale(.45) }
+            80% { transform: translateY(-25px) scale(.45) }
+            100% { transform: translateY(0px) scale(1) }
+        }
+
+        @keyframes dot-2-move {
+            20% { transform: scale(1) }
+            45% { transform: translate(-16px, 12px) scale(.45) }
+            60% { transform: translate(-20px, 15px) scale(.45) }
+            80% { transform: translate(-20px, 15px) scale(.45) }
+            100% { transform: translateY(0px) scale(1) }
+        }
+
+        @keyframes dot-1-move {
+            20% { transform: scale(1) }
+            45% { transform: translate(16px, 12px) scale(.45) }
+            60% { transform: translate(20px, 15px) scale(.45) }
+            80% { transform: translate(20px, 15px) scale(.45) }
+            100% { transform: translateY(0px) scale(1) }
+        }
+
+        /* 容器旋转动画 */
+        @keyframes rotate-move {
+            55% { transform: translate(-50%, -50%) rotate(0deg) }
+            80% { transform: translate(-50%, -50%) rotate(360deg) }
+            100% { transform: translate(-50%, -50%) rotate(360deg) }
+        }
+
+        /* iframe全屏样式，移除默认边框 */
+        .content {
+            height: 100%;
+            width: 100%;
+            position: fixed;
+            left: -2px;
+            top: -2px;
+            border: none;
+            /* sandbox属性增强安全：根据需求调整权限，默认允许同源和脚本 */
+            sandbox: allow-same-origin allow-scripts;
+        }
+    </style>
+</head>
+<body>
+    <!-- 新增3个圆点元素，确保动画可见 -->
+    <div class="container">
+        <div class="dot dot-1"></div>
+        <div class="dot dot-2"></div>
+        <div class="dot dot-3"></div>
+    </div>
+
+    <script>
+        // 1. URL参数解码与验证逻辑（防范恶意内容）
+        (function() {
+            // 获取URL中的"c"参数
+            const params = new URLSearchParams(window.location.search);
+            const encodedParam = params.get('c');
+            
+            // 缺少参数时终止
+            if (!encodedParam) {
+                console.log('错误：缺少URL参数"c"');
+                return;
+            }
+
+            // 解码Base64（处理URL安全的Base64格式：-替换+，_替换/）
+            let decodedUrl;
+            try {
+                const safeEncoded = encodedParam.replace(/-/g, '+').replace(/_/g, '/');
+                decodedUrl = atob(safeEncoded);
+            } catch (e) {
+                console.error('错误：参数解码失败（非标准Base64格式）', e);
+                return;
+            }
+
+            // --------------------------
+            // 关键：URL合法性验证（按需修改白名单）
+            // --------------------------
+            // 1. 验证URL格式和协议（仅允许http/https）
+            function isValidUrl(url) {
+                try {
+                    const parsed = new URL(url);
+                    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+                } catch (e) {
+                    return false;
+                }
+            }
+
+            // 2. 域名白名单（替换成你允许的域名，防止加载恶意网站）
+            const ALLOWED_DOMAINS = ['example.com', 'your-own-domain.com'];
+            function isAllowedDomain(url) {
+                const parsed = new URL(url);
+                // 检查域名是否在白名单内（支持子域名，如a.example.com）
+                return ALLOWED_DOMAINS.some(domain => parsed.hostname.endsWith(domain));
+            }
+
+            // 验证不通过时终止
+            if (!isValidUrl(decodedUrl) || !isAllowedDomain(decodedUrl)) {
+                console.log('错误：URL不合法或不在允许列表内');
+                return;
+            }
+
+            // 2. 隐藏动画容器并创建iframe
+            const container = document.querySelector('.container'); // 修正选择器（class→querySelector）
+            if (container) {
+                setTimeout(() => {
+                    container.style.display = 'none';
+                }, 1500);
+            }
+
+            // 用DOM创建iframe（替代document.writeln，避免覆盖页面）
+            const iframe = document.createElement('iframe');
+            iframe.className = 'content';
+            iframe.src = decodedUrl;
+            iframe.onload = () => bindMouseWhee(iframe); // 加载完成后绑定滚轮事件
+            document.body.appendChild(iframe);
+
+            console.log('成功加载合法URL：', decodedUrl);
+        })();
+
+        // 3. 修正后的iframe滚轮事件（处理跨域）
+        const firefox = navigator.userAgent.indexOf('Firefox') !== -1;
+
+        // 滚轮控制逻辑
+        function MouseWheel(e, doc) {
+            e.preventDefault?.(); // 可选：禁止默认滚动（按需开启）
+            const isUp = firefox ? e.detail < 0 : e.wheelDelta > 0;
+            doc.body.scrollTop = doc.documentElement.scrollTop += isUp ? -50 : 50;
+        }
+
+        // 绑定滚轮事件（仅同源iframe生效）
+        function bindMouseWhee(iframe) {
+            try {
+                // 同源检测（避免跨域报错）
+                const currentOrigin = window.location.origin;
+                const iframeOrigin = new URL(iframe.src).origin;
+                
+                if (currentOrigin !== iframeOrigin) {
+                    console.warn('提示：跨域iframe，无法绑定滚轮事件（浏览器同源策略限制）');
+                    return;
+                }
+
+                // 仅对同源iframe绑定事件
+                const iframeDoc = iframe.contentWindow.document;
+                if (firefox) {
+                    iframeDoc.addEventListener('DOMMouseScroll', (e) => MouseWheel(e, iframeDoc), false);
+                } else {
+                    iframeDoc.onmousewheel = (e) => MouseWheel(e || iframe.contentWindow.event, iframeDoc);
+                }
+            } catch (e) {
+                console.error('错误：滚轮事件绑定失败', e);
+            }
+        }
+    </script>
+</body>
+</html>
